@@ -1,0 +1,262 @@
+---
+/**
+ * A section label: a doodle and a handwritten word, like a note in a margin.
+ *
+ * On hover the doodle redraws itself stroke by stroke and does its own small
+ * move (the pencil scribbles, the notebook flips open, the briefcase hops,
+ * the cap is tossed, the pulse beats), while a pencil underline draws itself under the word.
+ */
+import Icon from './Icon.astro';
+
+type Mark = 'note' | 'notebook' | 'briefcase' | 'cap' | 'pulse';
+
+interface Props {
+  id: string;
+  mark: Mark;
+  label: string;
+  /** A short aside after the word, in brackets, such as what a section covers. */
+  note?: string;
+}
+
+const { id, mark, label, note } = Astro.props;
+const icon = `doodle-${mark}` as const;
+---
+
+<h2 id={id} class={`title mark-${mark}`} data-sound-hover="pencil">
+  <span class="mark"><Icon name={icon} size={20} /></span>
+  <span class="word">
+    {label}
+    <svg class="underline" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        pathLength="1"
+        d="M1.5 5.2c8.3-1.6 16.6-2.1 25-1.3 9.4.9 18.7.6 28-.6 10-1.2 20-.9 30 .6 4.6.7 9.2.9 14 .5"
+      />
+    </svg>
+  </span>
+  {note && <span class="note">({note})</span>}
+</h2>
+
+<style>
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: fit-content;
+    padding: 1.6rem var(--gutter) 1rem;
+    font-family: var(--hand);
+    font-size: 24px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--muted);
+    cursor: default;
+    transition: color 0.2s ease;
+  }
+
+  .mark {
+    display: block;
+    flex: none;
+    color: var(--faint);
+    transform: translateY(1px);
+    transform-origin: 50% 80%;
+    transition: color 0.2s ease;
+  }
+
+  .word {
+    position: relative;
+  }
+
+  .note {
+    margin-left: 0.15rem;
+    font-size: 19px;
+    color: var(--faint);
+    transform: translateY(1px);
+  }
+
+  .underline {
+    position: absolute;
+    left: -2px;
+    right: -4px;
+    bottom: -7px;
+    width: calc(100% + 6px);
+    height: 8px;
+    overflow: visible;
+    fill: none;
+    stroke: var(--faint);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /*
+   * The underline is stretched to fit the word, so it is revealed with a clip
+   * rather than a dash: a stretched, non-scaling stroke doesn't keep its
+   * pathLength, so a dash can't be trusted to hide all of it.
+   */
+  .underline {
+    /* Right edge past the left one, so the stroke's round start cap is hidden too. */
+    clip-path: inset(-3px calc(100% + 3px) -3px -3px);
+    transition: clip-path 0.25s ease;
+  }
+
+  .underline path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .title:hover {
+    color: var(--text);
+  }
+
+  .title:hover .mark {
+    color: var(--muted);
+  }
+
+  .title:hover .underline {
+    clip-path: inset(-3px -3px -3px -3px);
+    transition: clip-path 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.1s;
+  }
+
+  /* The doodle redraws itself, one stroke after another. */
+  .mark :global(path) {
+    stroke-dasharray: 1;
+  }
+
+  .title:hover .mark :global(path) {
+    animation: redraw 0.55s ease-out both;
+  }
+
+  .title:hover .mark :global(path:nth-child(2)) {
+    animation-delay: 0.08s;
+  }
+
+  .title:hover .mark :global(path:nth-child(3)) {
+    animation-delay: 0.16s;
+  }
+
+  .title:hover .mark :global(path:nth-child(4)) {
+    animation-delay: 0.24s;
+  }
+
+  /* And each one moves its own way. */
+  .mark-note:hover .mark {
+    animation: scribble 0.7s ease-in-out;
+  }
+
+  .mark-notebook:hover .mark {
+    animation: flip 0.7s ease-in-out;
+  }
+
+  .mark-briefcase:hover .mark {
+    animation: hop 0.6s cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  .mark-cap:hover .mark {
+    animation: toss 0.8s cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  .mark-pulse:hover .mark {
+    animation: beat 0.9s ease-out;
+  }
+
+  @keyframes redraw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes scribble {
+    0%,
+    100% {
+      transform: translateY(1px);
+    }
+    20% {
+      transform: translate(2px, 0) rotate(-10deg);
+    }
+    40% {
+      transform: translate(-1px, 2px) rotate(6deg);
+    }
+    60% {
+      transform: translate(2px, 1px) rotate(-8deg);
+    }
+    80% {
+      transform: translate(0, 2px) rotate(4deg);
+    }
+  }
+
+  @keyframes flip {
+    0%,
+    100% {
+      transform: translateY(1px);
+    }
+    35% {
+      transform: translateY(1px) perspective(60px) rotateY(-55deg);
+    }
+    70% {
+      transform: translateY(1px) perspective(60px) rotateY(12deg);
+    }
+  }
+
+  @keyframes hop {
+    0%,
+    100% {
+      transform: translateY(1px) scale(1);
+    }
+    20% {
+      transform: translateY(2px) scale(1.12, 0.86);
+    }
+    50% {
+      transform: translateY(-5px) scale(0.94, 1.08);
+    }
+    80% {
+      transform: translateY(1px) scale(1.06, 0.94);
+    }
+  }
+
+  @keyframes toss {
+    0% {
+      transform: translateY(1px) rotate(0);
+    }
+    45% {
+      transform: translateY(-9px) rotate(-200deg);
+    }
+    75% {
+      transform: translateY(2px) rotate(-360deg);
+    }
+    88% {
+      transform: translateY(-1px) rotate(-360deg);
+    }
+    /* A full turn is the resting pose, so the cap doesn't spin back. */
+    100% {
+      transform: translateY(1px) rotate(-360deg);
+    }
+  }
+
+  /* Two quick beats, like a pulse. */
+  @keyframes beat {
+    0%,
+    100% {
+      transform: translateY(1px) scale(1);
+    }
+    15% {
+      transform: translateY(1px) scale(1.18);
+    }
+    30% {
+      transform: translateY(1px) scale(0.96);
+    }
+    45% {
+      transform: translateY(1px) scale(1.1);
+    }
+    65% {
+      transform: translateY(1px) scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .title:hover .mark,
+    .title:hover .mark :global(path) {
+      animation: none;
+    }
+  }
+</style>

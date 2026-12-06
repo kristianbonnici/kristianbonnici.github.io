@@ -1,0 +1,615 @@
+---
+/**
+ * A year of activity on personal projects, one column per week, in two views:
+ *
+ * - Agents (first): a swarm along a track. Each week's column stacks dots for
+ *   that week's agent runs, one dot per so many runs, colored by agent, so a
+ *   tall stack means a busy week.
+ * - Git: the contribution calendar, a square per day shaded by contributions.
+ *
+ * Switching views sweeps across the weeks like a wave; hovering (or tapping)
+ * a day or a week reads it out below. The data holds totals only (made by
+ * `devstats public-activity`, see scripts/activity), and the calendar ends on the file's last day,
+ * so stale data never shows as empty days.
+ */
+import data from '../data/activity.json';
+
+const { first, git, families, weeks: agentWeeks } = data as unknown as {
+  first: string;
+  git: (number | null)[];
+  families: string[];
+  /** Per week: runs by each family, then the most agents running at once. */
+  weeks: number[][];
+};
+// The file comes from `devstats public-activity`; a new shape gets a new version.
+if ((data as { version?: number }).version !== 1) {
+  throw new Error('src/data/activity.json is not version 1 of the activity file; update Activity.astro to match.');
+}
+const runsOf = (wk: number[]) => wk.slice(0, families.length);
+const peakOf = (wk: number[]) => wk[families.length];
+const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+
+const DAY = 86_400_000;
+const date = (i: number) => new Date(Date.parse(`${first}T12:00:00Z`) + i * DAY);
+const days = git.length;
+const weeks = Math.ceil(days / 7);
+/** Phones show the most recent half year, so the cells stay big enough to read. */
+const HALF = 26;
+const early = (w: number) => w < weeks - HALF;
+const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', other: 'Others' };
+
+/** Levels 1–4 split the active days into quarters, so one huge day doesn't wash out the rest. */
+const levels = (xs: (number | null)[]) => {
+  const on = xs.filter((x): x is number => !!x).sort((a, b) => a - b);
+  const cut = [0.25, 0.5, 0.75].map((p) => on[Math.floor(p * (on.length - 1))] ?? 0);
+  return xs.map((x) => (x == null ? 'x' : x === 0 ? 0 : 1 + cut.filter((t) => x > t).length));
+};
+const g = levels(git);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const month = (w: number) => date(w * 7).getUTCMonth();
+const labels = Array.from({ length: weeks }, (_, w) => w)
+  .filter((w) => w === 0 || month(w) !== month(w - 1))
+  .filter((w, _i, all) => !(w === 0 && all[1] !== undefined && all[1] <= 2))
+  .map((w) => ({ w, text: MONTHS[month(w)] }));
+
+const legend = families.map((f, i) => ({ i, name: NAMES[f] ?? f }));
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+const halfDay = Math.max(0, (weeks - HALF) * 7);
+const halfWeek = Math.max(0, weeks - HALF);
+const sumGit = (from: number) => git.slice(from).reduce<number>((s, x) => s + (x ?? 0), 0);
+const sumRuns = (from: number) => total(agentWeeks.slice(from).map((wk) => total(runsOf(wk))));
+const maxPeak = (from: number) => Math.max(0, ...agentWeeks.slice(from).map(peakOf));
+const totals = {
+  git: { year: fmt(sumGit(0)), half: fmt(sumGit(halfDay)) },
+  runs: { year: fmt(sumRuns(0)), half: fmt(sumRuns(halfWeek)) },
+  peak: { year: fmt(maxPeak(0)), half: fmt(maxPeak(halfWeek)) },
+};
+/**
+ * One dot stands for a round number of runs, the smallest that lets the busiest
+ * week fit in 34 rows of two, and the swarm is as tall as that week needs.
+ * Any week with runs gets at least one dot.
+ */
+const MAX_DOTS = 68;
+const busiest = Math.max(1, ...agentWeeks.map((wk) => total(runsOf(wk))));
+const unit =
+  [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((u) => Math.ceil(busiest / u) <= MAX_DOTS) ?? Math.ceil(busiest / MAX_DOTS);
+/** A week's dots by family, split by largest remainder so the colors match its runs. */
+const dotsOf = (wk: number[]) => {
+  const runs = runsOf(wk);
+  const sum = total(runs);
+  const n = sum ? Math.max(1, Math.round(sum / unit)) : 0;
+  const exact = runs.map((r) => (sum ? (r / sum) * n : 0));
+  const out = exact.map(Math.floor);
+  const order = exact.map((x, f) => [x - Math.floor(x), f]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; k < n - total(out); k++) out[order[k][1]] += 1;
+  return out.flatMap((count, f) => Array<number>(count).fill(f));
+};
+const stacks = agentWeeks.map(dotsOf);
+const rows = Math.max(12, Math.ceil(Math.max(...stacks.map((d) => d.length)) / 2));
+const label = {
+  git: `Calendar of git contributions to personal projects: ${totals.git.year} in the past year.`,
+  agents: `Agent activity on personal projects by week: ${totals.runs.year} agent runs in the past year, up to ${totals.peak.year} running at once.`,
+};
+---
+
+<div
+  class="activity"
+  data-view="agents"
+  data-days={JSON.stringify({ first, git, weeks: agentWeeks.map((wk) => [total(runsOf(wk)), peakOf(wk)]) })}
+  data-label-git={label.git}
+  data-label-agents={label.agents}
+  style={`--weeks: ${weeks}; --half: ${Math.min(HALF, weeks)}; --rows: ${rows}`}
+>
+  <div class="head">
+    <div class="switch" role="group" aria-label="Activity to show">
+      <span class="thumb" aria-hidden="true"></span>
+      <button type="button" data-v="agents" aria-pressed="true" data-sound-hover="tick">Agents</button>
+      <button type="button" data-v="git" aria-pressed="false" data-sound-hover="tick">Git</button>
+    </div>
+    <!-- Both legends share one cell, so the row keeps its height when the view switches. -->
+    <div class="legends">
+    <div class="legend git" aria-hidden="true">
+      <span>Less</span>{[0, 1, 2, 3, 4].map((l) => <i class={`c g${l}`} />)}<span>More</span>
+    </div>
+    <ul class="legend agents" aria-label="Agents">
+      {
+        legend.map(({ i, name }) => (
+          <li>
+            <i class="d" style={`--c: var(--f${i})`} />
+            {name}
+          </li>
+        ))
+      }
+      <li class="unit">1 dot ≈ {unit} runs</li>
+    </ul>
+    </div>
+  </div>
+
+  <div class="cal" role="img" aria-label={label.agents}>
+    <div class="months" aria-hidden="true">
+      {
+        labels.map(({ w, text }) => (
+          <span class:list={[early(w) && 'early']} style={`--col: ${w + 1}; --half-col: ${w - halfWeek + 1}`}>
+            {text}
+          </span>
+        ))
+      }
+    </div>
+    <div class="plot">
+      <div class="weeks">
+        {
+          Array.from({ length: weeks }, (_, w) => (
+            <div class:list={['wk', early(w) && 'early']} style={`--w: ${w}`}>
+              {Array.from({ length: Math.min(7, days - w * 7) }, (_, d) => {
+                const i = w * 7 + d;
+                return <i class={`c g${g[i]}`} data-i={i} />;
+              })}
+            </div>
+          ))
+        }
+      </div>
+      <div class="swarm">
+        <span class="track" aria-hidden="true"></span>
+        {
+          stacks.map((dots, w) => (
+            <div class:list={['stack', early(w) && 'early']} style={`--w: ${w}`} data-w={w}>
+              {dots.map((f) => (
+                <i class="d" style={`--c: var(--f${f})`} />
+              ))}
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <p class="readout">
+    <span class="sum git">
+      <span class="year"><b>{totals.git.year}</b> contributions in the past year</span>
+      <span class="half"><b>{totals.git.half}</b> contributions in the past six months</span>
+    </span>
+    <span class="sum agents">
+      <span class="year"><b>{totals.runs.year}</b> agent runs in the past year, up to <b>{totals.peak.year}</b> at once</span>
+      <span class="half"><b>{totals.runs.half}</b> agent runs in the past six months, up to <b>{totals.peak.half}</b> at once</span>
+    </span>
+    <span class="day"></span>
+  </p>
+</div>
+
+<script>
+  import { playCascade, playValue } from '../scripts/sound';
+
+  type Days = { first: string; git: (number | null)[]; weeks: [number, number][] };
+  const DAY = 86_400_000;
+  const when = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const short = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const count = (n: number, one: string, many: string) =>
+    n === 0 ? `no ${many}` : `<b>${n.toLocaleString('en-US')}</b> ${n === 1 ? one : many}`;
+
+  for (const root of document.querySelectorAll<HTMLElement>('.activity')) {
+    const days: Days = JSON.parse(root.dataset.days!);
+    const cal = root.querySelector<HTMLElement>('.cal')!;
+    const out = root.querySelector<HTMLElement>('.day')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('.switch button');
+    const at = (i: number) => new Date(Date.parse(`${days.first}T12:00:00Z`) + i * DAY);
+    const busiest = Math.max(1, ...days.weeks.map(([runs]) => runs));
+    // Animate only switches the visitor makes, never the page settling while it loads.
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('ready')));
+
+    const show = (el: HTMLElement) => {
+      if (el.dataset.i) {
+        const i = Number(el.dataset.i);
+        const n = days.git[i];
+        out.innerHTML = `${when.format(at(i))}: ${n == null ? 'no data' : count(n, 'contribution', 'contributions')}`;
+        // Busier days play higher notes: the cell's shade, from 0 to 4.
+        playValue(Number(/\bg(\d)\b/.exec(el.className)?.[1] ?? 0) / 4);
+      } else {
+        const w = Number(el.dataset.w);
+        const [runs, peak] = days.weeks[w];
+        playValue(runs / busiest);
+        out.innerHTML =
+          `Week of ${short.format(at(w * 7))}: ${count(runs, 'agent run', 'agent runs')}` +
+          (peak ? `, up to <b>${peak}</b> at once` : '');
+      }
+      root.classList.add('reading');
+    };
+
+    for (const b of buttons) {
+      b.addEventListener('click', () => {
+        const v = b.dataset.v!;
+        if (v !== root.dataset.view) playCascade(v === 'agents');
+        root.dataset.view = v;
+        for (const o of buttons) o.setAttribute('aria-pressed', String(o === b));
+        cal.setAttribute('aria-label', root.dataset[v === 'git' ? 'labelGit' : 'labelAgents']!);
+        root.classList.remove('reading');
+      });
+    }
+
+    cal.addEventListener('pointerover', (e) => {
+      const sel = root.dataset.view === 'git' ? '[data-i]' : '[data-w]';
+      const el = (e.target as HTMLElement).closest<HTMLElement>(sel);
+      if (el) show(el);
+    });
+    // A tap keeps its day on screen; a mouse leaving puts the summary back.
+    cal.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'touch') root.classList.remove('reading');
+    });
+  }
+</script>
+
+<style>
+  .activity {
+    --spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+    --gap: 2px;
+    --l0: var(--line);
+    --l1: color-mix(in oklab, var(--text) 18%, var(--page));
+    --l2: color-mix(in oklab, var(--text) 38%, var(--page));
+    --l3: color-mix(in oklab, var(--text) 62%, var(--page));
+    --l4: color-mix(in oklab, var(--text) 88%, var(--page));
+    /* Claude, Codex and Antigravity in their Dev Stats colors; every other agent in grey. */
+    --f0: #d97757;
+    --f1: #6f9cff;
+    --f2: #a78bfa;
+    --f3: #a3a3a0;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.9rem;
+  }
+
+  /* Two-way switch: a filled thumb springs to the chosen side. */
+  .switch {
+    position: relative;
+    display: inline-grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    padding: 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+  }
+
+  .switch button {
+    position: relative;
+    z-index: 1;
+    height: calc(2rem - 6px);
+    padding: 0 0.85rem;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+
+  .switch button:hover {
+    color: var(--text);
+  }
+
+  .switch button[aria-pressed='true'] {
+    color: var(--page);
+  }
+
+  .thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc(50% - 2px);
+    border-radius: 6px;
+    background: var(--text);
+    transition: transform 0.45s var(--spring);
+  }
+
+  [data-view='git'] .thumb {
+    transform: translateX(100%);
+  }
+
+  .legends {
+    display: grid;
+    flex: 1 1 0;
+    justify-items: end;
+    align-items: center;
+  }
+
+  .legend {
+    grid-area: 1 / 1;
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--faint);
+  }
+
+  .legend.git span:first-child {
+    margin-right: 0.3rem;
+  }
+
+  .legend.git span:last-child {
+    margin-left: 0.3rem;
+  }
+
+  .legend .c {
+    width: 9px;
+  }
+
+  .legend.agents {
+    gap: 0.25rem 0.7rem;
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .legend .d {
+    width: 7px;
+  }
+
+  .legend .unit {
+    color: var(--faint);
+    opacity: 0.8;
+  }
+
+  [data-view='git'] .legend.agents,
+  [data-view='agents'] .legend.git {
+    visibility: hidden;
+  }
+
+  /* Calendar */
+  .months,
+  .weeks,
+  .swarm {
+    display: grid;
+    grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+    column-gap: var(--gap);
+  }
+
+  .months {
+    height: 1.1rem;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--faint);
+  }
+
+  .months span {
+    grid-row: 1;
+    grid-column: var(--col) / span 3;
+    white-space: nowrap;
+  }
+
+  /*
+   * Both views share one box. Its height follows the view: the swarm's rows of
+   * dots (each dot half a week column wide) or the calendar's seven days, and
+   * it eases between the two. Column width comes from the calendar's own width.
+   */
+  .cal {
+    container-type: inline-size;
+  }
+
+  .plot {
+    --cols: var(--weeks);
+    --col: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols));
+    position: relative;
+    height: calc(var(--rows) * (var(--col) + 1px) / 2 - 1px);
+    transition: height 0.5s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  [data-view='git'] .plot {
+    height: calc(7 * var(--col) + 6 * var(--gap));
+  }
+
+  .weeks {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  .swarm {
+    position: absolute;
+    inset: 0;
+  }
+
+  .wk {
+    display: grid;
+    grid-template-rows: repeat(7, auto);
+    row-gap: var(--gap);
+    align-content: start;
+  }
+
+  /* Each week moves a little after the one before, so a switch sweeps across like a wave. */
+  .c,
+  .d {
+    transition:
+      transform 0.5s var(--spring),
+      opacity 0.3s ease;
+    transition-delay: calc(var(--w, 0) * 7ms);
+  }
+
+  .c {
+    display: block;
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background: var(--l0);
+  }
+
+  .g1 { background: var(--l1) }
+  .g2 { background: var(--l2) }
+  .g3 { background: var(--l3) }
+  .g4 { background: var(--l4) }
+  .gx { background: transparent }
+
+  [data-i]:hover {
+    outline: 1.5px solid var(--text);
+    outline-offset: 1px;
+  }
+
+  /* Agents: a track with each week's stack centered on it. */
+  .track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 2px;
+    background: var(--line);
+    transform-origin: left center;
+    /* Drawn left to right along with the wave; no spring, so it never overshoots its ends. */
+    transition:
+      transform 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+      opacity 0.3s ease;
+  }
+
+  .stack {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 1px;
+    border-radius: 3px;
+  }
+
+  .d {
+    display: block;
+    width: calc(50% - 0.5px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--c);
+  }
+
+  .stack:hover {
+    background: color-mix(in oklab, var(--text) 7%, transparent);
+  }
+
+  /* Only one view shows; the other folds away toward its middle. */
+  [data-view='git'] .swarm {
+    pointer-events: none;
+  }
+
+  [data-view='git'] .d {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  [data-view='git'] .track {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+
+  [data-view='agents'] .weeks {
+    pointer-events: none;
+  }
+
+  [data-view='agents'] .c {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  .legend .c,
+  .legend .d {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Readout: the summary, or the day or week under the pointer. */
+  .readout {
+    min-height: 1.5rem;
+    margin-top: 0.8rem;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .readout :global(b) {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .sum,
+  .half,
+  .day {
+    display: none;
+  }
+
+  [data-view='git'] .sum.git,
+  [data-view='agents'] .sum.agents,
+  .reading .day {
+    display: inline;
+  }
+
+  .activity.reading .sum {
+    display: none;
+  }
+
+  @media (max-width: 36rem) {
+    /* The legend gets its own full-width line under the switch. */
+    .head {
+      flex-wrap: wrap;
+    }
+
+    .legends {
+      flex-basis: 100%;
+      justify-items: start;
+    }
+
+    .legend {
+      justify-content: flex-start;
+    }
+
+    .months,
+    .weeks,
+    .swarm {
+      grid-template-columns: repeat(var(--half), minmax(0, 1fr));
+    }
+
+    .plot {
+      --cols: var(--half);
+    }
+
+    .early {
+      display: none;
+    }
+
+    .months span {
+      grid-column: var(--half-col) / span 3;
+    }
+
+    .year {
+      display: none;
+    }
+
+    .half {
+      display: inline;
+    }
+  }
+
+  .activity:not(.ready) :is(.c, .d, .track, .thumb, .plot) {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .c,
+    .d,
+    .track,
+    .thumb,
+    .plot {
+      transition: none;
+    }
+  }
+</style>

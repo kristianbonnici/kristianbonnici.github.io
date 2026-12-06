@@ -1,0 +1,635 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import RoleBuddy from '../components/RoleBuddy.astro';
+import SectionTitle from '../components/SectionTitle.astro';
+import Highlight from '../components/Highlight.astro';
+import Rich from '../components/Rich.astro';
+import photo from '../assets/portrait-charcoal.png';
+import Activity from '../components/Activity.astro';
+import { profile, links, experience, education } from '../data/profile';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const month = (ym: string) => {
+  const [y, m] = ym.split('-');
+  return m ? `${MONTHS[Number(m) - 1]} ${y}` : y;
+};
+/** "2022 – Now", "2023 – 2026", or a single year. */
+const years = (start: string, end?: string) => {
+  const a = start.slice(0, 4);
+  const b = end?.slice(0, 4);
+  return !end ? `${a} – Now` : a === b ? a : `${a} – ${b}`;
+};
+
+const year = new Date().getFullYear();
+---
+
+<Layout>
+  <div class="sheet">
+    <header class="bar">
+      <button class="btn btn-ghost btn-icon sound" type="button" data-sound-toggle aria-pressed="false" data-sound-hover="tick">
+        <Icon name="volume-off" size={15} class="snd-off" />
+        <Icon name="volume" size={15} class="snd-on" />
+        <span class="visually-hidden">Sounds</span>
+      </button>
+      <button class="btn btn-ghost btn-icon theme" type="button" data-theme-toggle data-sound-hover="tick">
+        <Icon name="moon" size={15} class="only-light" />
+        <Icon name="sun" size={15} class="only-dark" />
+        <span class="visually-hidden">Switch between light and dark</span>
+      </button>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="name">
+        <div class="avatar">
+          <Image
+            src={photo}
+            alt={`Portrait of ${profile.name}`}
+            width={92}
+            height={92}
+            densities={[1, 2]}
+            loading="eager"
+          />
+        </div>
+        <div>
+          <h1 id="name">{profile.name}</h1>
+          <p class="title">{profile.title}</p>
+          <div class="actions">
+            <a class="act" href={links.email.href} data-sound-hover="pop:0" data-sound-click="press">
+              <Icon name="mail" size={14} class="ico" /><span class="label">Email me</span>
+            </a>
+            <a class="act" href={links.github.href} target="_blank" rel="me noopener noreferrer" data-sound-hover="pop:1" data-sound-click="press">
+              <Icon name="github" size={14} class="ico" /><span class="label">GitHub</span>
+            </a>
+            <a class="act" href={links.linkedin.href} target="_blank" rel="me noopener noreferrer" data-sound-hover="pop:2" data-sound-click="press">
+              <Icon name="linkedin" size={14} class="ico" /><span class="label">LinkedIn</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="about">
+        <SectionTitle id="about" mark="note" label="about" />
+        <div class="body prose">
+          <p>
+            I try to make software I'd want to use myself. I bring <Highlight fx="circle" text="a strong eye for design" /> to
+            what I build, because how something looks and feels is part of whether it works (not just a
+            coat of paint at the end).
+          </p>
+          <p>
+            I'm deep into <Highlight fx="wave" text="agentic engineering" />, and it sits right at the center of how I work. With
+            a background covering data science, AI, and how information systems and services
+            create business value, I care about <Highlight fx="frame" text="the full picture" />: solving the right problem, and
+            shipping things people enjoy using.
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="activity">
+        <SectionTitle id="activity" mark="pulse" label="activity" note="personal projects" />
+        <div class="body"><Activity /></div>
+      </section>
+
+      <section aria-labelledby="experience">
+        <SectionTitle id="experience" mark="briefcase" label="experience" />
+        <ul class="body rows" role="list">
+          {
+            experience.map((place) => {
+              const first = place.roles[place.roles.length - 1];
+              const last = place.roles[0];
+              const single = place.roles.length === 1;
+              return (
+                <li>
+                  <div class="row">
+                    <div class="logo">
+                      {place.logo ? (
+                        <Image src={place.logo} alt="" width={32} height={32} densities={[1, 2]} />
+                      ) : (
+                        <span aria-hidden="true">{place.initials}</span>
+                      )}
+                    </div>
+                    <div class="what">
+                      <h3>{place.name}</h3>
+                      <p>{single ? `${first.title} · ${place.location}` : place.location}</p>
+                    </div>
+                    <span class="when">{years(first.start, last.end)}</span>
+                  </div>
+                  {!single && (
+                    <ol class="timeline" aria-label={`Roles at ${place.name}, newest first`}>
+                      {place.roles.map((r) => (
+                        <li class:list={{ current: !r.end, 'has-buddy': r.stage }} tabindex={r.stage ? 0 : undefined} data-sound-hover={r.stage ? `boop:${r.stage}` : undefined}>
+                          <span class="dot" aria-hidden="true" />
+                          <span class="role">
+                            {r.stage && <RoleBuddy stage={r.stage} />}
+                            {r.title}
+                          </span>
+                          <span class="when" title={`${month(r.start)} – ${r.end ? month(r.end) : 'now'}`}>
+                            {years(r.start, r.end)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </li>
+              );
+            })
+          }
+        </ul>
+      </section>
+
+      <section aria-labelledby="education">
+        <SectionTitle id="education" mark="cap" label="education" />
+        <ul class="body rows" role="list">
+          {
+            education.map((s) => (
+              <li>
+                <div class="row">
+                  <div class="logo">
+                    <Image src={s.logo} alt="" width={32} height={32} densities={[1, 2]} />
+                  </div>
+                  <div class="what">
+                    <h3>{s.school}</h3>
+                    <p><Rich text={s.degree} /></p>
+                    {s.detail && <p class="detail"><Rich text={s.detail} /></p>}
+                  </div>
+                  <span class="when">{s.start === s.end ? s.start : `${s.start} – ${s.end}`}</span>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© {year} {profile.name}</span>
+      <span class="social">
+        <a href={links.github.href} target="_blank" rel="me noopener noreferrer" data-sound-hover="tick" data-sound-click="press"><Icon name="github" size={15} label="GitHub" /></a>
+        <a href={links.linkedin.href} target="_blank" rel="me noopener noreferrer" data-sound-hover="tick" data-sound-click="press"><Icon name="linkedin" size={15} label="LinkedIn" /></a>
+      </span>
+    </footer>
+  </div>
+</Layout>
+
+<script>
+  import { initSound, play, playLines } from '../scripts/sound';
+
+  initSound();
+
+  const root = document.documentElement;
+  const toggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
+
+  /*
+   * Ruled lines: the new theme fills in band by band from the top, each band
+   * drawn left to right, like lines filling a sheet (with a pencil stroke each,
+   * when sounds are on). Browsers without view transitions, or visitors who ask
+   * for less motion, get the plain switch.
+   */
+  const BANDS = 12;
+  const LAG = 0.05;
+  const MS = 750;
+  const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+  const clamp = (t: number) => Math.min(1, Math.max(0, t));
+  const ruledLines = (w: number, h: number) => {
+    const band = h / BANDS;
+    const span = 1 - LAG * (BANDS - 1);
+    return Array.from({ length: 37 }, (_, step) => {
+      const t = step / 36;
+      let d = '';
+      for (let i = 0; i < BANDS; i++) {
+        const x = (inOut(clamp((t - i * LAG) / span)) * w).toFixed(1);
+        d += `M0 ${(i * band).toFixed(1)}H${x}V${((i + 1) * band + 1).toFixed(1)}H0Z`;
+      }
+      return { clipPath: `path('${d}')` };
+    });
+  };
+
+  toggle?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    const apply = () => {
+      root.dataset.theme = next;
+      toggle.classList.add('turned');
+      try {
+        if (next === 'dark') localStorage.setItem('theme', 'dark');
+        else localStorage.removeItem('theme');
+      } catch {}
+    };
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply();
+      play('press');
+      return;
+    }
+    const transition = document.startViewTransition(apply);
+    transition.ready.then(() => {
+      playLines(BANDS, LAG, MS, next === 'dark');
+      root.animate(ruledLines(innerWidth, innerHeight), {
+        duration: MS,
+        easing: 'linear',
+        pseudoElement: '::view-transition-new(root)',
+      });
+    });
+  });
+</script>
+
+<style>
+  /* One centered sheet; everything, controls included, sits inside it. Only horizontal rules. */
+  .sheet {
+    max-width: var(--column);
+    min-height: 100vh;
+    margin: 0 auto;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 3.5rem;
+    padding: 0 var(--gutter);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .theme,
+  .sound {
+    width: 2rem;
+  }
+
+  .bar {
+    gap: 0.25rem;
+  }
+
+  /* After a switch, the icon that appears spins in: the sun rises, the moon swings round. */
+  .theme.turned :global(svg) {
+    animation: icon-in 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 0.15s backwards;
+  }
+
+  @keyframes icon-in {
+    from {
+      opacity: 0;
+      transform: rotate(-120deg) scale(0.4);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .theme.turned :global(svg) {
+      animation: none;
+    }
+  }
+
+  section {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .body {
+    padding: 0 var(--gutter) 1.75rem;
+  }
+
+  /* Hero */
+  .hero {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 2.25rem var(--gutter) 2rem;
+  }
+
+  .avatar {
+    flex: none;
+    padding: 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: var(--page);
+  }
+
+  .avatar :global(img) {
+    width: 92px;
+    height: 92px;
+    border-radius: 11px;
+    object-fit: cover;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .title {
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  /*
+   * The buttons rest as icons; the one under the pointer or keyboard focus
+   * opens to show its name. A button grows to the right from its own left
+   * edge, so it always still covers the spot where the pointer entered.
+   */
+  .actions {
+    --closed: 2rem;
+    --open: 6.5rem;
+    --spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.85rem;
+  }
+
+  .act {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: var(--closed);
+    height: 2rem;
+    padding: 0 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      width 0.45s var(--spring),
+      background-color 0.2s ease,
+      border-color 0.2s ease,
+      color 0.2s ease;
+  }
+
+  /* Covers the gap between buttons, so moving across it doesn't close everything for a moment. */
+  .act::after {
+    content: '';
+    position: absolute;
+    inset: 0 calc(-0.2rem - 1px);
+  }
+
+  .act :global(.ico) {
+    flex: none;
+  }
+
+  .label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    padding-left: 0.45rem;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition:
+      opacity 0.15s ease,
+      transform 0.3s var(--spring);
+  }
+
+  .act:hover,
+  .act:focus-visible {
+    width: var(--open);
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--page);
+  }
+
+  .act:hover .label,
+  .act:focus-visible .label {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.08s;
+  }
+
+  .act:hover :global(.ico),
+  .act:focus-visible :global(.ico) {
+    animation: nudge 0.45s var(--spring);
+  }
+
+  @keyframes nudge {
+    0% { transform: scale(1) rotate(0) }
+    40% { transform: scale(1.2) rotate(-8deg) }
+    100% { transform: scale(1) rotate(0) }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .act,
+    .label {
+      transition-duration: 0.01s;
+    }
+
+    .act:hover :global(.ico),
+    .act:focus-visible :global(.ico) {
+      animation: none;
+    }
+  }
+
+  h3 {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+
+  /* About */
+  .prose p {
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+
+  .prose p + p {
+    margin-top: 1rem;
+  }
+
+  .prose em {
+    font-style: normal;
+    color: var(--text);
+  }
+
+  .prose a {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in oklab, var(--text) 25%, transparent);
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.15s ease;
+  }
+
+  .prose a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* Experience and Education */
+  .rows {
+    list-style: none;
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+  }
+
+  .logo {
+    --size: 34px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: #fff;
+    overflow: hidden;
+  }
+
+  .logo :global(img) {
+    width: 32px;
+    height: 32px;
+  }
+
+  .logo span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #2a4b9b;
+  }
+
+  .what {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .what p {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .what .detail {
+    color: var(--faint);
+  }
+
+  .when {
+    flex: none;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /*
+   * Roles within one company: a rail drops from the logo's center through a
+   * dot per role, newest first. The current role has a filled dot.
+   */
+  .timeline {
+    --rail: 17px; /* half the logo, so the rail lines up with its center */
+    position: relative;
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0 0 0 calc(34px + 0.9rem);
+    font-size: 14px;
+  }
+
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: calc(var(--rail) - 0.5px);
+    /* from the first dot's center to the last one's */
+    top: calc(0.35rem + 0.75em);
+    bottom: calc(0.35rem + 0.75em);
+    width: 1px;
+    background: var(--line-strong);
+  }
+
+  .timeline li {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .dot {
+    position: absolute;
+    left: calc(var(--rail) - 34px - 0.9rem - 4px);
+    top: calc(0.35rem + 0.75em - 4px);
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--faint);
+    border-radius: 999px;
+    background: var(--page);
+  }
+
+  .role {
+    color: var(--muted);
+    transition: color 0.15s ease;
+  }
+
+  .has-buddy {
+    cursor: default;
+    outline-offset: 0;
+  }
+
+  .has-buddy:hover .role,
+  .has-buddy:focus .role {
+    color: var(--text);
+  }
+
+  .dot {
+    transition:
+      transform 0.25s cubic-bezier(0.34, 1.7, 0.64, 1),
+      border-color 0.15s ease;
+  }
+
+  .has-buddy:hover .dot,
+  .has-buddy:focus .dot {
+    transform: scale(1.35);
+    border-color: var(--text);
+  }
+
+  .timeline .current .dot {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  .timeline .current .role {
+    color: var(--text);
+  }
+
+  /* Footer */
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem var(--gutter) 2rem;
+    font-size: 13px;
+    color: var(--faint);
+  }
+
+  .social {
+    display: flex;
+    gap: 0.9rem;
+  }
+
+  .social a {
+    color: var(--faint);
+    transition: color 0.15s ease;
+  }
+
+  .social a:hover {
+    color: var(--text);
+  }
+
+  @media (max-width: 30rem) {
+    .timeline li {
+      flex-direction: column;
+      gap: 0;
+      min-height: 3.6rem;
+    }
+
+    .hero {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1rem;
+    }
+  }
+</style>
