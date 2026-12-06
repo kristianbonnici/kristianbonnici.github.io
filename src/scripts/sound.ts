@@ -1,6 +1,8 @@
 /**
- * Page sounds: small, quiet, synthesized in the browser (no audio files), off
- * until the visitor turns them on with the switch in the header.
+ * Page sounds: small, quiet, synthesized in the browser (no audio files). On by
+ * default; the switch in the header turns them off, and that choice is kept.
+ * Browsers allow sound only after the visitor's first click, tap or key press,
+ * so nothing plays (or queues up) before that.
  *
  * Elements name their sound in markup and one listener plays it:
  *   data-sound-hover="pop:1"   on pointer hover, or keyboard focus
@@ -21,6 +23,9 @@ let out: GainNode;
 let noiseBuf: AudioBuffer;
 
 export const soundOn = () => root.dataset.sound === 'on';
+
+/** Sounds are on and the browser will play them: the visitor has clicked, tapped or typed. */
+const audible = () => soundOn() && (navigator.userActivation?.hasBeenActive ?? true);
 
 /** The audio graph, made on first use: everything goes through one gain and a gentle limiter. */
 function audio() {
@@ -150,7 +155,7 @@ const sounds: Record<string, (arg?: string) => void> = {
 
 /** Plays a named sound, if sounds are on. */
 export function play(name: string, arg?: string) {
-  if (!soundOn() || !sounds[name]) return;
+  if (!audible() || !sounds[name]) return;
   try {
     sounds[name](arg);
   } catch {
@@ -160,7 +165,7 @@ export function play(name: string, arg?: string) {
 
 /** The theme switch's ruled lines: one pencil stroke per band, matching the animation's timing. */
 export function playLines(bands: number, lag: number, ms: number, dark: boolean) {
-  if (!soundOn()) return;
+  if (!audible()) return;
   for (let i = 0; i < bands; i++) {
     const at = (i * lag * ms) / 1000;
     const f = dark ? 3400 - i * 140 : 1900 + i * 140;
@@ -170,7 +175,7 @@ export function playLines(bands: number, lag: number, ms: number, dark: boolean)
 
 /** A cascade of notes for a change of view: rising, or falling. */
 export function playCascade(up: boolean) {
-  if (!soundOn()) return;
+  if (!audible()) return;
   for (let i = 0; i < 6; i++) pluck(note(up ? 2 + i : 7 - i), i * 0.04, 0.025, 0.18);
 }
 
@@ -178,7 +183,7 @@ export function playCascade(up: boolean) {
 let lastCell = 0;
 export function playValue(v: number) {
   const now = performance.now();
-  if (!soundOn() || now - lastCell < 35) return;
+  if (!audible() || now - lastCell < 35) return;
   lastCell = now;
   if (v <= 0) noise({ dur: 0.02, gain: 0.02, freq: 1800, q: 2 });
   else pluck(note(v * (SCALE.length - 1)), 0, 0.02, 0.12);
@@ -193,8 +198,8 @@ export function initSound() {
     const on = !soundOn();
     root.dataset.sound = on ? 'on' : 'off';
     try {
-      if (on) localStorage.setItem(KEY, 'on');
-      else localStorage.removeItem(KEY);
+      if (on) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, 'off');
     } catch {}
     sync();
     if (on) play('on');

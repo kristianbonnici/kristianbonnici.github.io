@@ -36,12 +36,14 @@ const ogImageUrl = new URL(ogImage.src, Astro.site);
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImageUrl} />
 
-    <!-- Light and quiet are the defaults; dark and sounds only when the visitor chose them. -->
+    <!-- Light with sounds on is the default; dark, or no sounds, only when the visitor chose it. -->
     <script is:inline>
+      let sound = 'on';
       try {
         if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
-        document.documentElement.dataset.sound = localStorage.getItem('sound') === 'on' ? 'on' : 'off';
+        if (localStorage.getItem('sound') === 'off') sound = 'off';
       } catch {}
+      document.documentElement.dataset.sound = sound;
     </script>
   </head>
   <body>
