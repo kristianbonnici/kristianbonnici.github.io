@@ -23,6 +23,24 @@ const years = (start: string, end?: string) => {
 };
 
 const year = new Date().getFullYear();
+
+/**
+ * How long something lasted, counted the way LinkedIn does it: whole months,
+ * first and last month included ("4 yrs 9 mos"). Something current runs to this
+ * month in Finnish time; the site rebuilds daily, so it stays up to date.
+ */
+const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki', year: 'numeric', month: '2-digit' })
+  .format(new Date())
+  .slice(0, 7);
+const duration = (start: string, end = thisMonth) => {
+  const [sy, sm] = start.split('-').map(Number);
+  const [ey, em] = end.split('-').map(Number);
+  const months = ey * 12 + em - (sy * 12 + sm) + 1;
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const part = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : '');
+  return [part(y, 'yr', 'yrs'), part(m, 'mo', 'mos')].filter(Boolean).join(' ');
+};
 ---
 
 <Layout>
@@ -101,7 +119,7 @@ const year = new Date().getFullYear();
               const single = place.roles.length === 1;
               return (
                 <li>
-                  <div class="row">
+                  <div class="row" tabindex="0">
                     <div class="logo">
                       {place.logo ? (
                         <Image src={place.logo} alt="" width={32} height={32} densities={[1, 2]} />
@@ -113,7 +131,12 @@ const year = new Date().getFullYear();
                       <h3>{place.name}</h3>
                       <p>{single ? `${first.title} · ${place.location}` : place.location}</p>
                     </div>
-                    <span class="when">{years(first.start, last.end)}</span>
+                    <span class="when">
+                      <span class="swap">
+                        <span class="years">{years(first.start, last.end)}</span>
+                        <span class="dur">{duration(first.start, last.end)}</span>
+                      </span>
+                    </span>
                   </div>
                   {!single && (
                     <ol class="timeline" aria-label={`Roles at ${place.name}, newest first`}>
@@ -125,7 +148,10 @@ const year = new Date().getFullYear();
                             {r.title}
                           </span>
                           <span class="when" title={`${month(r.start)} – ${r.end ? month(r.end) : 'now'}`}>
-                            {years(r.start, r.end)}
+                            <span class="swap">
+                              <span class="years">{years(r.start, r.end)}</span>
+                              <span class="dur">{duration(r.start, r.end)}</span>
+                            </span>
                           </span>
                         </li>
                       ))}
@@ -176,6 +202,14 @@ const year = new Date().getFullYear();
   import { initSound, play, playLines } from '../scripts/sound';
 
   initSound();
+
+  // Phones can't hover: a tap on a company or role shows how long it lasted.
+  document.addEventListener('click', (e) => {
+    if (!matchMedia('(hover: none)').matches) return;
+    const hit = (e.target as Element).closest('.row, .timeline li');
+    for (const el of document.querySelectorAll('.reveal')) if (el !== hit) el.classList.remove('reveal');
+    hit?.classList.toggle('reveal');
+  });
 
   const root = document.documentElement;
   const toggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
@@ -271,6 +305,11 @@ const year = new Date().getFullYear();
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .years,
+    .dur {
+      transition: none;
+    }
+
     .theme.turned :global(svg) {
       animation: none;
     }
@@ -564,7 +603,7 @@ const year = new Date().getFullYear();
   }
 
   .has-buddy {
-    cursor: default;
+    cursor: var(--cursor);
     outline-offset: 0;
   }
 
@@ -572,6 +611,60 @@ const year = new Date().getFullYear();
   .has-buddy:focus .role {
     color: var(--text);
   }
+
+  /*
+   * Every date shows its years; hovered, focused or tapped, they slide over to
+   * how long it lasted: a company's whole time there, or one role's.
+   */
+  .swap {
+    display: inline-grid;
+    justify-items: end;
+  }
+
+  .years,
+  .dur {
+    grid-area: 1 / 1;
+    transition:
+      opacity 0.2s ease,
+      transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  .dur {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  .row:is(:focus-visible, .reveal) .years,
+  .timeline li:is(:focus-visible, .reveal) .years {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  .row:is(:focus-visible, .reveal) .dur,
+  .timeline li:is(:focus-visible, .reveal) .dur {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Hover only where there's a real pointer; a phone's tap would leave it stuck. */
+  @media (hover: hover) {
+    .row:hover .years,
+    .timeline li:hover .years {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+
+    .row:hover .dur,
+    .timeline li:hover .dur {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .row {
+    border-radius: 4px;
+  }
+
 
   .dot {
     transition:
@@ -624,6 +717,10 @@ const year = new Date().getFullYear();
       flex-direction: column;
       gap: 0;
       min-height: 3.6rem;
+    }
+
+    .swap {
+      justify-items: start;
     }
 
     .hero {

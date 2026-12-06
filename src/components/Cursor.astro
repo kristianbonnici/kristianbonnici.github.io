@@ -1,0 +1,281 @@
+---
+/**
+ * A drawn cursor that follows the mouse: a rounded pointer that, over anything
+ * clickable, grows a little with a soft halo behind its tip, and eases into a
+ * slim text cursor over text. A click presses it down and sends out a thin ring.
+ * It's drawn in the page's ink with an edge of the page's color, so it flips
+ * with the theme.
+ *
+ * Only for a mouse or trackpad (touch has no cursor). It follows the pointer
+ * exactly, with no smoothing, so clicks land where they look. With less motion
+ * asked for, it changes shape without animating. Without JavaScript, the system
+ * cursors stand in.
+ */
+---
+
+<div class="cursor" aria-hidden="true" data-cursor data-state="arrow">
+  <span class="halo"></span>
+  <svg class="arrow" width="20" height="20" viewBox="0 0 20 20">
+    <path
+      class="edge"
+      d="M3.4 2.6c-.5-.2-1 .2-.9.7l2.9 14.1c.1.6.9.7 1.2.2l2.6-5.1 5.6-.9c.6-.1.7-.9.2-1.2Z"
+    />
+    <path
+      class="ink"
+      d="M3.4 2.6c-.5-.2-1 .2-.9.7l2.9 14.1c.1.6.9.7 1.2.2l2.6-5.1 5.6-.9c.6-.1.7-.9.2-1.2Z"
+    />
+  </svg>
+  <svg class="text" width="20" height="20" viewBox="0 0 20 20">
+    <path
+      class="edge"
+      d="M7.2 3.5h1.3c.8 0 1.5.6 1.5 1.4 0-.8.7-1.4 1.5-1.4h1.3M10 5v10M7.2 16.5h1.3c.8 0 1.5-.6 1.5-1.4 0 .8.7 1.4 1.5 1.4h1.3"
+    />
+    <path
+      class="beam"
+      d="M7.2 3.5h1.3c.8 0 1.5.6 1.5 1.4 0-.8.7-1.4 1.5-1.4h1.3M10 5v10M7.2 16.5h1.3c.8 0 1.5-.6 1.5-1.4 0 .8.7 1.4 1.5 1.4h1.3"
+    />
+  </svg>
+  <span class="ring"></span>
+</div>
+
+<script>
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  const cursor = document.querySelector<HTMLElement>('[data-cursor]');
+  const CLICKABLE = 'a, button, summary, label, [role="button"]';
+  /** An element that holds text itself (not only through children). */
+  const holdsText = (el: Element) =>
+    [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '');
+
+  if (cursor && fine.matches) {
+    const root = document.documentElement;
+    let x = -100;
+    let y = -100;
+    let queued = false;
+    const place = () => {
+      queued = false;
+      cursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    };
+
+    addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType !== 'mouse') return;
+        root.classList.add('custom-cursor');
+        cursor.classList.add('shown');
+        x = e.clientX;
+        y = e.clientY;
+        if (!queued) {
+          queued = true;
+          requestAnimationFrame(place);
+        }
+      },
+      { passive: true },
+    );
+
+    // The halo over anything clickable, a text cursor over text, the pointer elsewhere.
+    document.addEventListener('pointerover', (e) => {
+      const el = e.target as Element;
+      cursor.dataset.state = el.closest?.(CLICKABLE) ? 'link' : holdsText(el) ? 'text' : 'arrow';
+    });
+
+    // A press, and a ring from the point.
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      cursor.classList.add('down');
+      cursor.classList.remove('rippling');
+      void cursor.offsetWidth; // replay the ring
+      cursor.classList.add('rippling');
+    });
+    addEventListener('pointerup', () => cursor.classList.remove('down'));
+
+    // Gone while the pointer is outside the window.
+    document.addEventListener('pointerout', (e) => {
+      if (!e.relatedTarget) cursor.classList.remove('shown');
+    });
+    addEventListener('blur', () => cursor.classList.remove('shown'));
+  }
+</script>
+
+<style>
+  /* While the drawn cursor is on, the system one is hidden everywhere. */
+  :global(html.custom-cursor),
+  :global(html.custom-cursor *) {
+    cursor: none !important;
+  }
+
+  .cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 2147483647;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    will-change: transform;
+  }
+
+  .cursor.shown {
+    opacity: 1;
+  }
+
+  /* The box is zero-sized, so the page's max-width rule for svg mustn't apply. */
+  .cursor svg {
+    position: absolute;
+    max-width: none;
+    overflow: visible;
+    filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.16));
+  }
+
+  /* Ink in the page's text color, with an edge in the page's color. */
+  .edge {
+    fill: none;
+    stroke: var(--page);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .ink {
+    fill: var(--text);
+    stroke: var(--text);
+    stroke-width: 1;
+    stroke-linejoin: round;
+  }
+
+  /* Each shape sits so its point is exactly on the pointer. */
+  .arrow {
+    left: -2.6px;
+    top: -2.7px;
+    transform-origin: 2.6px 2.7px;
+  }
+
+  .arrow .edge {
+    stroke-width: 3.2;
+  }
+
+
+
+
+
+  .text {
+    left: -10px;
+    top: -10px;
+    transform-origin: 10px 10px;
+  }
+
+  .text .edge {
+    stroke-width: 3.6;
+  }
+
+  .beam {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Only the current shape shows; the others ease out. */
+  .arrow,
+  .text {
+    opacity: 0;
+    transform: scale(0.85);
+    transition:
+      transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1),
+      opacity 0.12s ease;
+  }
+
+  .text {
+    transform: scaleY(0.55);
+  }
+
+  [data-state='arrow'] .arrow,
+  [data-state='link'] .arrow,
+  [data-state='text'] .text {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Over something clickable: the pointer grows a little over a soft halo. */
+  [data-state='link'] .arrow {
+    transform: scale(1.12);
+  }
+
+  .halo {
+    position: absolute;
+    left: -15px;
+    top: -15px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    /* A neutral grey, so it shows on the page and on a dark button alike. */
+    background: radial-gradient(closest-side, rgb(128 128 128 / 0.34), rgb(128 128 128 / 0.2) 70%, transparent);
+    opacity: 0;
+    transform: scale(0.4);
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1),
+      opacity 0.18s ease;
+  }
+
+  [data-state='link'] .halo {
+    opacity: 1;
+    transform: none;
+  }
+
+  .down[data-state='arrow'] .arrow {
+    transform: scale(0.9);
+  }
+
+  .down[data-state='link'] .arrow {
+    transform: scale(1);
+  }
+
+  .down[data-state='link'] .halo {
+    transform: scale(0.75);
+  }
+
+
+  .down[data-state='text'] .text {
+    transform: scaleY(0.9);
+  }
+
+  /* On click: a thin ring spreads from the point and fades. */
+  .ring {
+    position: absolute;
+    left: -11px;
+    top: -11px;
+    width: 22px;
+    height: 22px;
+    border: 1.2px solid var(--text);
+    border-radius: 50%;
+    opacity: 0;
+  }
+
+  .rippling .ring {
+    animation: ring 0.38s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  @keyframes ring {
+    from {
+      opacity: 0.55;
+      transform: scale(0.3);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arrow,
+    .text,
+    .halo {
+      transition: none;
+    }
+
+    .rippling .ring {
+      animation: none;
+    }
+  }
+</style>

@@ -46,6 +46,24 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  cursor: var(--cursor);
+}
+
+/*
+ * Cursors: the drawn cursor (components/Cursor.astro) replaces these while it's
+ * on; without it, the system arrow and hand.
+ */
+:root {
+  --cursor: auto;
+  --cursor-pointer: pointer;
+}
+
+a,
+button,
+summary,
+label,
+[role='button'] {
+  cursor: var(--cursor-pointer);
 }
 
 body {
@@ -138,7 +156,7 @@ button {
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
